@@ -1,22 +1,22 @@
 # Gun Detection
 
-Sistem deteksi senjata api pada gambar dan video dengan Faster R-CNN. Repo ini mencakup pipeline data dan training berbasis DVC, REST API dengan FastAPI, dan antarmuka Gradio untuk pengujian manual.
+Firearm detection in images and video using Faster R-CNN. The repository contains a DVC data and training pipeline, a FastAPI REST API, and a Gradio interface for manual testing.
 
-## Fitur
+## Features
 
-- Deteksi pada gambar dan video, dengan skor minimum yang bisa diatur
-- REST API dengan keluaran JSON atau gambar beranotasi
-- Antarmuka web untuk memproses potongan video tertentu
-- Pipeline DVC dari pengunduhan dataset sampai evaluasi model
-- Evaluasi mAP di setiap epoch, bobot terbaik disimpan otomatis
-- Pencatatan loss dan mAP ke TensorBoard
+- Detection in images and video with an adjustable score threshold
+- REST API that returns JSON or an annotated image
+- Web interface for processing a selected part of a video
+- DVC pipeline from dataset download to model evaluation
+- mAP evaluation after every epoch, with the best weights saved automatically
+- Loss and mAP logging to TensorBoard
 
-## Arsitektur
+## Architecture
 
 ```mermaid
 flowchart LR
-    A[Dataset Kaggle] --> B[data_ingestion]
-    V[Video lokal] --> N[negative_frames]
+    A[Kaggle dataset] --> B[data_ingestion]
+    V[Local video] --> N[negative_frames]
     B --> T[model_training]
     N --> T
     T --> M[fasterrcnn.pth]
@@ -26,36 +26,36 @@ flowchart LR
     I --> G[Gradio]
 ```
 
-Model memakai Faster R-CNN dengan backbone ResNet50-FPN yang sudah dilatih di COCO. Lapisan klasifikasinya diganti menjadi dua kelas (latar belakang dan senjata), lalu seluruh model dilatih ulang pada data senjata api.
+The model is a Faster R-CNN with a ResNet50-FPN backbone pretrained on COCO. Its classification head is replaced with a two-class head (background and gun), and the whole model is fine-tuned on firearm images.
 
-FastAPI dan Gradio memakai modul inferensi yang sama, sehingga hasil deteksi keduanya identik untuk masukan yang sama.
+FastAPI and Gradio share one inference module, so both return the same detections for the same input.
 
-## Performa model
+## Model performance
 
-Diukur pada 67 gambar validasi yang tidak dipakai saat training:
+Measured on 67 validation images that were not used for training:
 
-| Metrik | Nilai |
+| Metric | Value |
 | --- | --- |
 | mAP@0.50:0.95 | 0.321 |
 | mAP@0.50 | 0.748 |
 | mAP@0.75 | 0.172 |
 
-Uji salah deteksi memakai 123 frame video tanpa senjata yang tidak ikut dilatihkan, dengan skor minimum 0.5:
+False positives were measured on 123 gun-free video frames held out from training, at a score threshold of 0.5:
 
-| Data training | Frame salah deteksi |
+| Training data | Frames with a false positive |
 | --- | --- |
-| Gambar senjata saja | 33 (26.8%) |
-| Ditambah 61 frame tanpa senjata | 7 (5.7%) |
+| Gun images only | 33 (26.8%) |
+| With 61 gun-free frames added | 7 (5.7%) |
 
-## Kebutuhan sistem
+## Requirements
 
 - Python 3.13
-- GPU NVIDIA dengan CUDA 12.8 untuk training. Inferensi juga bisa berjalan di CPU
-- `ffmpeg` di PATH untuk pemrosesan video
+- An NVIDIA GPU with CUDA 12.8 for training. Inference also runs on a CPU
+- `ffmpeg` on the PATH for video processing
 
-Lingkungan pengujian: Windows 11, RTX 5060 Ti 16 GB.
+Tested on Windows 11 with an RTX 5060 Ti 16 GB.
 
-## Instalasi
+## Installation
 
 ```powershell
 git clone https://github.com/bayuzen19/object_detection_gun_case.git
@@ -66,7 +66,7 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-Bobot model tidak disertakan karena ukurannya melebihi batas file GitHub. Jalankan training terlebih dahulu untuk menghasilkannya.
+The model weights exceed GitHub's file size limit and are not included. Run the training pipeline first to create them.
 
 ## Training
 
@@ -74,32 +74,32 @@ Bobot model tidak disertakan karena ukurannya melebihi batas file GitHub. Jalank
 dvc repro
 ```
 
-Perintah ini menjalankan semua tahap di `dvc.yaml` dan melewati tahap yang tidak berubah. Training 12 epoch selesai dalam sekitar 10 menit di lingkungan pengujian.
+This runs every stage in `dvc.yaml` and skips the ones that have not changed. Training for 12 epochs takes about 10 minutes on the test machine.
 
-| Keluaran | Isi |
+| Output | Content |
 | --- | --- |
-| `artifacts/models/fasterrcnn.pth` | Bobot dari epoch dengan mAP validasi tertinggi |
-| `artifacts/metrics.json` | Metrik validasi dari epoch tersebut |
-| `tensorboard_logs/` | Riwayat loss dan mAP |
+| `artifacts/models/fasterrcnn.pth` | Weights from the epoch with the highest validation mAP |
+| `artifacts/metrics.json` | Validation metrics of that epoch |
+| `tensorboard_logs/` | Loss and mAP history |
 
-Menampilkan metrik dan grafik training:
+To view the metrics and training curves:
 
 ```powershell
 dvc metrics show
 tensorboard --logdir tensorboard_logs
 ```
 
-### Contoh negatif dari video
+### Negative examples from video
 
-Tahap `negative_frames` mengambil frame tanpa senjata dari video untuk menekan salah deteksi. Simpan file `.mp4` di `test_video/`, lalu tentukan rentang detik yang bebas senjata di `config/negative_frames_config.py`. Jika foldernya tidak berisi video, training tetap berjalan tanpa contoh negatif.
+The `negative_frames` stage extracts gun-free frames from a video to reduce false positives. Put an `.mp4` file in `test_video/` and set the gun-free time ranges, in seconds, in `config/negative_frames_config.py`. If the folder has no video, training runs without negative examples.
 
-### Konfigurasi
+### Configuration
 
-| Pengaturan | Lokasi |
+| Setting | Location |
 | --- | --- |
-| Dataset Kaggle dan folder tujuan | `config/data_ingestion_config.py` |
-| Rentang dan jarak frame negatif | `config/negative_frames_config.py` |
-| Learning rate, jumlah epoch, seed | `src/model_training.py` |
+| Kaggle dataset and target folder | `config/data_ingestion_config.py` |
+| Time ranges and interval of negative frames | `config/negative_frames_config.py` |
+| Learning rate, epochs, seed | `src/model_training.py` |
 
 ## REST API
 
@@ -107,17 +107,17 @@ Tahap `negative_frames` mengambil frame tanpa senjata dari video untuk menekan s
 uvicorn main:app
 ```
 
-Dokumentasi interaktif tersedia di http://127.0.0.1:8000/docs.
+Interactive documentation is available at http://127.0.0.1:8000/docs.
 
-| Endpoint | Keluaran |
+| Endpoint | Response |
 | --- | --- |
-| `POST /predict` | JSON berisi kotak dan skor |
-| `POST /predict/image` | PNG dengan kotak deteksi |
+| `POST /predict` | JSON with boxes and scores |
+| `POST /predict/image` | PNG with the detections drawn on it |
 
-Kedua endpoint menerima `file` (multipart, maksimal 20 MB) dan parameter query `threshold` antara 0 dan 1, dengan nilai bawaan 0.5.
+Both endpoints accept a multipart `file` of up to 20 MB and a `threshold` query parameter between 0 and 1. The default threshold is 0.5.
 
 ```powershell
-curl.exe -F "file=@foto.jpg" "http://127.0.0.1:8000/predict?threshold=0.5"
+curl.exe -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?threshold=0.5"
 ```
 
 ```json
@@ -129,52 +129,52 @@ curl.exe -F "file=@foto.jpg" "http://127.0.0.1:8000/predict?threshold=0.5"
 }
 ```
 
-Format `box` adalah `[x1, y1, x2, y2]` dalam piksel.
+`box` is `[x1, y1, x2, y2]` in pixels.
 
-| Status | Penyebab |
+| Status | Cause |
 | --- | --- |
-| 400 | File bukan gambar yang bisa dibaca |
-| 413 | Ukuran unggahan melebihi 20 MB |
-| 422 | Parameter tidak valid |
+| 400 | The file is not a readable image |
+| 413 | The upload is larger than 20 MB |
+| 422 | A parameter is invalid |
 
-## Antarmuka Gradio
+## Gradio interface
 
 ```powershell
 python gradio_app.py
 ```
 
-Buka http://127.0.0.1:7860. Tab Video menyediakan pengaturan detik mulai, durasi, dan jarak frame yang diperiksa model. Jarak yang lebih besar mempercepat proses, tetapi kotak lebih lambat mengikuti objek. Video hasil berformat H.264 tanpa audio.
+Open http://127.0.0.1:7860. The Video tab has settings for the start time, the duration, and how often the model checks a frame. A larger interval is faster, but the boxes follow moving objects less closely. The output video is H.264 without audio.
 
-## Struktur proyek
+## Project structure
 
 ```
-├── config/                     konfigurasi dataset dan frame negatif
+├── config/                     dataset and negative frame settings
 ├── src/
-│   ├── data_ingestion.py       pengunduhan dataset
-│   ├── negative_frames.py      pengambilan frame tanpa senjata
-│   ├── data_processing.py      dataset PyTorch
-│   ├── model_architecture.py   definisi model
-│   ├── model_training.py       training dan evaluasi
-│   └── inference.py            inferensi gambar dan video
-├── tests/                      pengujian otomatis
-├── experiments/                notebook eksperimen
-├── main.py                     aplikasi FastAPI
-├── gradio_app.py               aplikasi Gradio
-└── dvc.yaml                    definisi pipeline
+│   ├── data_ingestion.py       dataset download
+│   ├── negative_frames.py      gun-free frame extraction
+│   ├── data_processing.py      PyTorch datasets
+│   ├── model_architecture.py   model definition
+│   ├── model_training.py       training and evaluation
+│   └── inference.py            image and video inference
+├── tests/                      automated tests
+├── experiments/                experiment notebook
+├── main.py                     FastAPI application
+├── gradio_app.py               Gradio application
+└── dvc.yaml                    pipeline definition
 ```
 
-## Pengujian
+## Tests
 
 ```powershell
 python -m unittest discover -s tests -t .
 ```
 
-## Batasan
+## Limitations
 
-- Benda logam seperti radio dan peluru masih bisa terdeteksi sebagai senjata.
-- Senjata yang kecil, buram, atau tertutup tangan bisa terlewat.
-- Model dilatih dengan 266 gambar senjata, sehingga hasilnya perlu diverifikasi manusia dan tidak cocok sebagai satu-satunya dasar keputusan keamanan.
+- Metal objects such as radios and ammunition can still be detected as guns.
+- Guns that are small, blurred, or covered by a hand can be missed.
+- The model was trained on 266 gun images. Its results need human review and should not be the only basis for a security decision.
 
 ## Dataset
 
-[Guns Object Detection](https://www.kaggle.com/datasets/issaisasank/guns-object-detection) di Kaggle, 333 gambar berlabel.
+[Guns Object Detection](https://www.kaggle.com/datasets/issaisasank/guns-object-detection) on Kaggle, 333 labeled images.
