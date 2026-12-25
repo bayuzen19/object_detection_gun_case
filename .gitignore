@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+
+# hasil run
+logs/
+tensorboard_logs/
+
+# data dan model, dikelola DVC
+artifacts/*
+!artifacts/metrics.json
+
+# video uji dan materi kursus, tidak ikut dibagikan
+test_video/
+ALL MATERIALS*/
+
+.vscode/
+.ipynb_checkpoints/

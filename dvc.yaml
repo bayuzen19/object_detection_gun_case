@@ -1,0 +1,31 @@
+stages:
+  data_ingestion:
+    cmd: python src/data_ingestion.py
+    deps:
+      - src/data_ingestion.py
+      - config/data_ingestion_config.py
+    outs:
+      - artifacts/raw/
+
+  #uses the video in test_video/, the folder stays empty when there is no video
+  negative_frames:
+    cmd: python src/negative_frames.py
+    deps:
+      - src/negative_frames.py
+      - config/negative_frames_config.py
+    outs:
+      - artifacts/negatives/
+
+  model_training:
+    cmd: python src/model_training.py
+    deps:
+      - src/model_training.py
+      - src/data_processing.py
+      - src/model_architecture.py
+      - artifacts/raw/
+      - artifacts/negatives/
+    outs:
+      - artifacts/models/fasterrcnn.pth
+    metrics:
+      - artifacts/metrics.json:
+          cache: false

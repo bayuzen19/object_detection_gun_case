@@ -1,0 +1,70 @@
+schema: '2.0'
+stages:
+  data_ingestion:
+    cmd: python src/data_ingestion.py
+    deps:
+    - path: config/data_ingestion_config.py
+      hash: md5
+      md5: d451fe0e76e790cde09f423ae4ba674b
+      size: 79
+    - path: src/data_ingestion.py
+      hash: md5
+      md5: 00be741aeb44d1dadb70f8c491f56191
+      size: 2989
+    outs:
+    - path: artifacts/raw/
+      hash: md5
+      md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
+      size: 2442191
+      nfiles: 666
+  model_training:
+    cmd: python src/model_training.py
+    deps:
+    - path: artifacts/negatives/
+      hash: md5
+      md5: 8532ebd0bc5b66b951da152053331dfa.dir
+      size: 6660094
+      nfiles: 61
+    - path: artifacts/raw/
+      hash: md5
+      md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
+      size: 2442191
+      nfiles: 666
+    - path: src/data_processing.py
+      hash: md5
+      md5: fbffe772fe370933895d39801225a74f
+      size: 4554
+    - path: src/model_architecture.py
+      hash: md5
+      md5: 0e22bd2eff51d51781cfb11285c9f9cd
+      size: 2601
+    - path: src/model_training.py
+      hash: md5
+      md5: 408640a1f42009549786c4acbc4cb6ea
+      size: 8029
+    outs:
+    - path: artifacts/metrics.json
+      hash: md5
+      md5: bf9cb44941663c48b859f9e65224f8ca
+      size: 191
+    - path: artifacts/models/fasterrcnn.pth
+      hash: md5
+      md5: 94536071d4ae7b2cda095a09b949a46b
+      size: 165728568
+  negative_frames:
+    cmd: python src/negative_frames.py
+    deps:
+    - path: config/negative_frames_config.py
+      hash: md5
+      md5: abf122d86469b8d7d672b2f9f24cb951
+      size: 179
+    - path: src/negative_frames.py
+      hash: md5
+      md5: 8647f50832242794e351be58a679cc66
+      size: 1227
+    outs:
+    - path: artifacts/negatives/
+      hash: md5
+      md5: 8532ebd0bc5b66b951da152053331dfa.dir
+      size: 6660094
+      nfiles: 61

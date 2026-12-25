@@ -1,0 +1,31 @@
+# PyTorch GPU (CUDA 12.8)
+--index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://pypi.org/simple
+
+torch==2.11.0
+torchvision
+torchaudio
+tensorboard
+torchmetrics
+pycocotools
+
+pandas
+numpy
+setuptools
+kagglehub
+opencv-python-headless
+matplotlib
+pillow
+albumentations
+# Jupyter / notebook
+ipywidgets
+
+#data versioning
+dvc
+
+#API and test page
+fastapi
+uvicorn
+python-multipart
+httpx
+gradio

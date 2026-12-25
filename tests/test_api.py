@@ -1,0 +1,51 @@
+import unittest
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+from main import app, get_detector
+
+
+class FakeDetector:
+    def detect(self, image, threshold=0.5):
+        return [d for d in [{"box": [5.0, 6.0, 30.0, 40.0], "score": 0.9}] if d["score"] >= threshold]
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[get_detector] = FakeDetector
+        self.addCleanup(app.dependency_overrides.clear)
+        self.client = TestClient(app)
+        self.image = cv2.imencode(".png", np.zeros((50, 60, 3), np.uint8))[1].tobytes()
+
+    def post(self, path, data=None):
+        return self.client.post(path, files={"file": ("a.png", data or self.image, "image/png")})
+
+    def test_predict_returns_detections_as_json(self):
+        response = self.post("/predict")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "width": 60, "height": 50, "count": 1,
+            "detections": [{"label": "gun", "score": 0.9, "box": [5.0, 6.0, 30.0, 40.0]}]})
+
+    def test_threshold_filters_detections(self):
+        self.assertEqual(self.post("/predict?threshold=0.95").json()["count"], 0)
+        self.assertEqual(self.post("/predict?threshold=2").status_code, 422)
+
+    def test_predict_image_returns_annotated_png(self):
+        response = self.post("/predict/image")
+        self.assertEqual(response.headers["content-type"], "image/png")
+        image = cv2.imdecode(np.frombuffer(response.content, np.uint8), cv2.IMREAD_COLOR)
+        self.assertEqual(image.shape, (50, 60, 3))
+        self.assertGreater(image.max(), 0)
+
+    def test_file_that_is_not_an_image_is_rejected(self):
+        self.assertEqual(self.post("/predict", b"bukan gambar").status_code, 400)
+
+    def test_oversized_upload_is_rejected(self):
+        self.assertEqual(self.post("/predict", b"0" * (21 * 1024 * 1024)).status_code, 413)
+
+
+if __name__ == "__main__":
+    unittest.main()
