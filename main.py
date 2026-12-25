@@ -27,8 +27,11 @@ class PredictionResult(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.detector = GunDetector.from_checkpoint()
-    yield
+    app.state.detector = GunDetector.from_file()
+    try:
+        yield
+    finally:
+        app.state.detector.close()
 
 
 app = FastAPI(title="Gun Detection API", lifespan=lifespan, max_body_size=MAX_UPLOAD_SIZE)

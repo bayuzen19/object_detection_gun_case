@@ -15,7 +15,7 @@ detector = None
 def get_detector():
     global detector
     if detector is None:
-        detector = GunDetector.from_checkpoint()
+        detector = GunDetector.from_file()
     return detector
 
 
@@ -85,4 +85,7 @@ def build_demo():
 
 if __name__ == "__main__":
     get_detector()
-    build_demo().launch(server_name="127.0.0.1")
+    try:
+        build_demo().launch(server_name="127.0.0.1")
+    finally:
+        detector.close()

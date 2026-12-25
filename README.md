@@ -7,7 +7,8 @@ Firearm detection in images and video using Faster R-CNN. The repository contain
 - Detection in images and video with an adjustable score threshold
 - REST API that returns JSON or an annotated image
 - Web interface for processing a selected part of a video
-- DVC pipeline from dataset download to model evaluation
+- ONNX Runtime inference in half precision, about 1.7 times faster than PyTorch on the GPU
+- DVC pipeline from dataset download to ONNX export
 - mAP evaluation after every epoch, with the best weights saved automatically
 - Loss and mAP logging to TensorBoard
 
@@ -21,14 +22,16 @@ flowchart LR
     N --> T
     T --> M[fasterrcnn.pth]
     T --> E[metrics.json]
-    M --> I[inference]
+    M --> X[export_onnx]
+    X --> O[fasterrcnn.onnx]
+    O --> I[inference]
     I --> F[FastAPI]
     I --> G[Gradio]
 ```
 
 The model is a Faster R-CNN with a ResNet50-FPN backbone pretrained on COCO. Its classification head is replaced with a two-class head (background and gun), and the whole model is fine-tuned on firearm images.
 
-FastAPI and Gradio share one inference module, so both return the same detections for the same input.
+After training, `src/export_onnx.py` converts the weights to ONNX. The backbone and the prediction heads run in 16 bit, and the box calculations stay in 32 bit. FastAPI and Gradio share one inference module that runs this file with ONNX Runtime, so both return the same detections for the same input.
 
 ## Model performance
 
@@ -47,10 +50,19 @@ False positives were measured on 123 gun-free video frames held out from trainin
 | Gun images only | 33 (26.8%) |
 | With 61 gun-free frames added | 7 (5.7%) |
 
+Inference time for one 1280x720 video frame, median of 80 frames on the GPU and 8 on the CPU:
+
+| Runtime | RTX 5060 Ti | CPU |
+| --- | --- | --- |
+| PyTorch, 32 bit | 47 ms | 943 ms |
+| ONNX Runtime, 16 bit | 28 ms | 991 ms |
+
+The ONNX model scores the same mAP as the PyTorch weights to within 0.001. On 460 video frames, both found the same number of guns in every frame.
+
 ## Requirements
 
 - Python 3.13
-- An NVIDIA GPU with CUDA 12.8 for training. Inference also runs on a CPU
+- An NVIDIA GPU with CUDA 12.8 for training. Inference also runs on a CPU, at about one frame per second
 - `ffmpeg` on the PATH for video processing
 
 Tested on Windows 11 with an RTX 5060 Ti 16 GB.
@@ -79,6 +91,7 @@ This runs every stage in `dvc.yaml` and skips the ones that have not changed. Tr
 | Output | Content |
 | --- | --- |
 | `artifacts/models/fasterrcnn.pth` | Weights from the epoch with the highest validation mAP |
+| `artifacts/models/fasterrcnn.onnx` | The same model exported for the API and the Gradio interface |
 | `artifacts/metrics.json` | Validation metrics of that epoch |
 | `tensorboard_logs/` | Loss and mAP history |
 
@@ -100,6 +113,10 @@ The `negative_frames` stage extracts gun-free frames from a video to reduce fals
 | Kaggle dataset and target folder | `config/data_ingestion_config.py` |
 | Time ranges and interval of negative frames | `config/negative_frames_config.py` |
 | Learning rate, epochs, seed | `src/model_training.py` |
+
+`onnxruntime-gpu` is kept below version 1.27 because newer releases need CUDA 13, while the PyTorch build in `requirements.txt` uses CUDA 12.8.
+
+When you train from a notebook, call `training.release()` afterwards to free the GPU memory. The API and the Gradio interface free it when they stop.
 
 ## REST API
 
@@ -155,6 +172,7 @@ Open http://127.0.0.1:7860. The Video tab has settings for the start time, the d
 │   ├── data_processing.py      PyTorch datasets
 │   ├── model_architecture.py   model definition
 │   ├── model_training.py       training and evaluation
+│   ├── export_onnx.py          ONNX export
 │   └── inference.py            image and video inference
 ├── tests/                      automated tests
 ├── experiments/                experiment notebook

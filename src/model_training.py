@@ -1,3 +1,4 @@
+import gc
 import hashlib
 import json
 import os
@@ -186,6 +187,15 @@ class ModelTraining:
         finally:
             self.writer.close()
 
+    def release(self):
+        """Give the GPU memory back, needed when the process keeps running (notebook)"""
+        self.model     = None
+        self.optimizer = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
 if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
     training = ModelTraining(model_class=FasterRCNNModel, 
@@ -197,4 +207,7 @@ if __name__ == "__main__":
                              seed=42,
                              negative_path="artifacts/negatives/"
                              )
-    training.train()
+    try:
+        training.train()
+    finally:
+        training.release()

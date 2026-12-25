@@ -40,8 +40,8 @@ stages:
       size: 2601
     - path: src/model_training.py
       hash: md5
-      md5: 408640a1f42009549786c4acbc4cb6ea
-      size: 8029
+      md5: d61d853d2f1661ce43b8bb3c66296526
+      size: 8375
     outs:
     - path: artifacts/metrics.json
       hash: md5
@@ -68,3 +68,23 @@ stages:
       md5: 8532ebd0bc5b66b951da152053331dfa.dir
       size: 6660094
       nfiles: 61
+  export_onnx:
+    cmd: python src/export_onnx.py
+    deps:
+    - path: artifacts/models/fasterrcnn.pth
+      hash: md5
+      md5: 94536071d4ae7b2cda095a09b949a46b
+      size: 165728568
+    - path: src/export_onnx.py
+      hash: md5
+      md5: 450ec5ef68d90bd46b31bd996ba032c3
+      size: 4765
+    - path: src/model_architecture.py
+      hash: md5
+      md5: 0e22bd2eff51d51781cfb11285c9f9cd
+      size: 2601
+    outs:
+    - path: artifacts/models/fasterrcnn.onnx
+      hash: md5
+      md5: 2db0d1cc07abb8aa4d68d54b1b1156ca
+      size: 82998194

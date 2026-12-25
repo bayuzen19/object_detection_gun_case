@@ -1,9 +1,11 @@
 import unittest
+from unittest import mock
 
 import cv2
 import numpy as np
 from fastapi.testclient import TestClient
 
+import main
 from main import app, get_detector
 
 
@@ -45,6 +47,13 @@ class ApiTest(unittest.TestCase):
 
     def test_oversized_upload_is_rejected(self):
         self.assertEqual(self.post("/predict", b"0" * (21 * 1024 * 1024)).status_code, 413)
+
+    def test_shutdown_releases_the_model(self):
+        detector = mock.Mock()
+        with mock.patch.object(main.GunDetector, "from_file", return_value=detector):
+            with TestClient(app):
+                detector.close.assert_not_called()
+        detector.close.assert_called_once()
 
 
 if __name__ == "__main__":

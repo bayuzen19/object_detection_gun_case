@@ -29,3 +29,13 @@ stages:
     metrics:
       - artifacts/metrics.json:
           cache: false
+
+  #the API and the test page use the ONNX file
+  export_onnx:
+    cmd: python src/export_onnx.py
+    deps:
+      - src/export_onnx.py
+      - src/model_architecture.py
+      - artifacts/models/fasterrcnn.pth
+    outs:
+      - artifacts/models/fasterrcnn.onnx

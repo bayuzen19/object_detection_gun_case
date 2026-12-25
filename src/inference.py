@@ -1,49 +1,69 @@
+import gc
+import math
 import subprocess
 import threading
 from pathlib import Path
 
 import cv2
-import torch
+import numpy as np
+import onnxruntime
 
 from src.logger import get_logger
-from src.model_architecture import FasterRCNNModel
 
 logger = get_logger(__name__)
 
-MODEL_PATH = Path(__file__).resolve().parent.parent / "artifacts" / "models" / "fasterrcnn.pth"
+MODEL_PATH = Path(__file__).resolve().parent.parent / "artifacts" / "models" / "fasterrcnn.onnx"
+
+
+def resized_shape(height, width, min_size=800, max_size=1333):
+    """Shape used by the model, same rule as torchvision"""
+    scale = min(min_size / min(height, width), max_size / max(height, width))
+    return math.floor(height * scale), math.floor(width * scale)
+
+
+def create_session(model_path):
+    """Open the model on the GPU when there is one, otherwise on the CPU"""
+    providers = ["CPUExecutionProvider"]
+    if "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+        onnxruntime.preload_dlls() #uses the CUDA files that come with PyTorch
+        #do not reserve more GPU memory than needed when the image size changes
+        options = {"arena_extend_strategy": "kSameAsRequested", "cudnn_conv_algo_search": "HEURISTIC"}
+        providers.insert(0, ("CUDAExecutionProvider", options))
+
+    session_options = onnxruntime.SessionOptions()
+    session_options.log_severity_level = 3
+    return onnxruntime.InferenceSession(str(model_path), session_options, providers=providers)
 
 
 class GunDetector:
-    """Run the trained model on OpenCV images (BGR, uint8)."""
+    """Run the exported model on OpenCV images (BGR, uint8)."""
 
-    def __init__(self, model, device):
-        self.model  = model.to(device).eval()
-        self.device = device
-        self.lock   = threading.Lock() #one prediction at a time, keeps the GPU memory low
+    def __init__(self, session):
+        self.session = session
+        self.lock    = threading.Lock() #one prediction at a time, keeps the GPU memory low
 
     @classmethod
-    def from_checkpoint(cls, model_path=MODEL_PATH, device=None):
+    def from_file(cls, model_path=MODEL_PATH):
         if not Path(model_path).exists():
             raise FileNotFoundError(f"Model not found : {model_path}. Run `dvc repro` first to train it.")
 
-        device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        model  = FasterRCNNModel(num_classes=2, device=device).model
-        model.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
-        logger.info(f"Loaded model {model_path} on {device}")
-        return cls(model, device)
+        session = create_session(model_path)
+        logger.info(f"Loaded model {model_path} with {session.get_providers()[0]}")
+        return cls(session)
 
-    @torch.inference_mode()
     def detect(self, image, threshold=0.5):
-        #same preprocessing as GunData : RGB, 0-1, channel first
-        rgb    = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        tensor = torch.from_numpy(rgb).permute(2, 0, 1)
-
+        size = np.array(resized_shape(*image.shape[:2]), np.int64)
         with self.lock:
-            prediction = self.model([tensor.to(self.device).float() / 255])[0]
+            boxes, scores = self.session.run(["boxes", "scores"], {"image": image, "size": size})
 
         return [{"box": box, "score": score}
-                for box, score in zip(prediction["boxes"].tolist(), prediction["scores"].tolist())
-                if score >= threshold]
+                for box, score in zip(boxes.tolist(), scores.tolist()) if score >= threshold]
+
+    def close(self):
+        """Give the GPU memory back"""
+        with self.lock:
+            self.session = None
+        gc.collect()
 
 
 def draw_detections(image, detections):

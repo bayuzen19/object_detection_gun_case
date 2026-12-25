@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import weakref
 
 import cv2
 import numpy as np
@@ -153,6 +154,15 @@ class TrainTest(TempDirTestCase):
         self.assertEqual(metrics["best_epoch"], 1)
         self.assertAlmostEqual(metrics["map_50"], 1.0, places=4)
         self.assertAlmostEqual(metrics["map"], 1.0, places=4)
+
+
+class ReleaseTest(TempDirTestCase):
+    def test_release_drops_model_and_optimizer(self):
+        training = ModelTraining(fake_model_class(1), 2, 1e-4, 1, "data", "cpu")
+        model, optimizer = weakref.ref(training.model), weakref.ref(training.optimizer)
+        training.release()
+        self.assertIsNone(model())
+        self.assertIsNone(optimizer())
 
 
 if __name__ == "__main__":
