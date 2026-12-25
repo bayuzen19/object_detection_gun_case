@@ -1,4 +1,5 @@
 """Test page for images and videos. Run : python gradio_app.py"""
+import os
 import tempfile
 from pathlib import Path
 
@@ -8,6 +9,11 @@ import gradio as gr
 from src.inference import GunDetector, annotate_video, draw_detections
 
 VIDEO_DIR = Path(__file__).resolve().parent / "test_video"
+
+#Gradio moves an upload with os.rename, which fails on Windows when the same file was uploaded before.
+#It then copies the file in the background and the browser shows "Video not playable" because the copy is locked.
+if os.name == "nt":
+    os.rename = os.replace
 
 detector = None
 
