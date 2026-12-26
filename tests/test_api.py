@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest import mock
 
@@ -11,7 +12,8 @@ from main import app, get_detector
 
 class FakeDetector:
     def detect(self, image, threshold=0.5):
-        return [d for d in [{"box": [5.0, 6.0, 30.0, 40.0], "score": 0.9}] if d["score"] >= threshold]
+        boxes = [{"box": [5.0, 6.0, 30.0, 40.0], "score": 0.9}, {"box": [1.0, 1.0, 9.0, 9.0], "score": 0.55}]
+        return [d for d in boxes if d["score"] >= threshold]
 
 
 class ApiTest(unittest.TestCase):
@@ -35,6 +37,10 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.post("/predict?threshold=0.95").json()["count"], 0)
         self.assertEqual(self.post("/predict?threshold=2").status_code, 422)
 
+    def test_uncertain_detection_is_only_returned_on_request(self):
+        self.assertEqual(self.post("/predict").json()["count"], 1)
+        self.assertEqual(self.post("/predict?threshold=0.5").json()["count"], 2)
+
     def test_predict_image_returns_annotated_png(self):
         response = self.post("/predict/image")
         self.assertEqual(response.headers["content-type"], "image/png")
@@ -47,6 +53,33 @@ class ApiTest(unittest.TestCase):
 
     def test_oversized_upload_is_rejected(self):
         self.assertEqual(self.post("/predict", b"0" * (21 * 1024 * 1024)).status_code, 413)
+
+    def test_health_tells_whether_the_model_is_ready(self):
+        self.assertEqual(self.client.get("/health").status_code, 503)
+        app.state.detector = FakeDetector()
+        self.addCleanup(setattr, app.state, "detector", None)
+        response = self.client.get("/health")
+        self.assertEqual((response.status_code, response.json()), (200, {"status": "ready"}))
+
+    def test_each_prediction_writes_one_log_line_without_the_image(self):
+        for path in ["/predict", "/predict/image"]:
+            with self.assertLogs("api.requests", "INFO") as logs:
+                self.post(path)
+            self.assertEqual(len(logs.records), 1)
+            row = json.loads(logs.records[0].getMessage())
+            self.assertGreaterEqual(row.pop("duration_ms"), 0)
+            self.assertIn("+00:00", row.pop("time"))
+            self.assertEqual(row, {"width": 60, "height": 50, "count": 1, "top_score": 0.9})
+
+    def test_log_line_without_detections_has_no_score(self):
+        with self.assertLogs("api.requests", "INFO") as logs:
+            self.post("/predict?threshold=0.95")
+        row = json.loads(logs.records[0].getMessage())
+        self.assertEqual((row["count"], row["top_score"]), (0, None))
+
+    def test_rejected_image_is_not_logged(self):
+        with self.assertNoLogs("api.requests", "INFO"):
+            self.post("/predict", b"bukan gambar")
 
     def test_shutdown_releases_the_model(self):
         detector = mock.Mock()

@@ -1,0 +1,8 @@
+#ignore everything, then allow only what the image needs
+*
+!requirements-api.txt
+!main.py
+!src/__init__.py
+!src/logger.py
+!src/inference.py
+!artifacts/models/fasterrcnn.onnx

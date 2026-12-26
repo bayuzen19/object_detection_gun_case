@@ -9,8 +9,8 @@ stages:
       size: 79
     - path: src/data_ingestion.py
       hash: md5
-      md5: 00be741aeb44d1dadb70f8c491f56191
-      size: 2989
+      md5: b950968a0462e6374dfc9cfd927ce379
+      size: 2723
     outs:
     - path: artifacts/raw/
       hash: md5
@@ -22,7 +22,7 @@ stages:
     deps:
     - path: artifacts/negatives/
       hash: md5
-      md5: 8532ebd0bc5b66b951da152053331dfa.dir
+      md5: 0c266d98ad0eb078086f5b8fec90c288.dir
       size: 6660094
       nfiles: 61
     - path: artifacts/raw/
@@ -30,42 +30,46 @@ stages:
       md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
       size: 2442191
       nfiles: 666
+    - path: config/training_config.py
+      hash: md5
+      md5: 939d7109d0274fc808c0c836198b308a
+      size: 652
     - path: src/data_processing.py
       hash: md5
-      md5: fbffe772fe370933895d39801225a74f
-      size: 4554
+      md5: 03e1197a472e90ffdce29a5477326214
+      size: 5997
     - path: src/model_architecture.py
       hash: md5
-      md5: 0e22bd2eff51d51781cfb11285c9f9cd
-      size: 2601
+      md5: b503b03ffae49de70e6c7a95e0d06606
+      size: 1035
     - path: src/model_training.py
       hash: md5
-      md5: d61d853d2f1661ce43b8bb3c66296526
-      size: 8375
+      md5: 729bdcd114f75081ef6e81ca44d3a9ab
+      size: 9317
     outs:
     - path: artifacts/metrics.json
       hash: md5
-      md5: bf9cb44941663c48b859f9e65224f8ca
-      size: 191
+      md5: 0847cbcf24f1136470ffa01348337f18
+      size: 193
     - path: artifacts/models/fasterrcnn.pth
       hash: md5
-      md5: 94536071d4ae7b2cda095a09b949a46b
+      md5: 4bc036c06f4930285828a9e7654745e4
       size: 165728568
   negative_frames:
     cmd: python src/negative_frames.py
     deps:
     - path: config/negative_frames_config.py
       hash: md5
-      md5: abf122d86469b8d7d672b2f9f24cb951
-      size: 179
+      md5: bf417b04718d7da53d0224a5c77a63ce
+      size: 291
     - path: src/negative_frames.py
       hash: md5
-      md5: 8647f50832242794e351be58a679cc66
-      size: 1227
+      md5: 4065e3b89f6ae086083f40e33e696c34
+      size: 1439
     outs:
     - path: artifacts/negatives/
       hash: md5
-      md5: 8532ebd0bc5b66b951da152053331dfa.dir
+      md5: 0c266d98ad0eb078086f5b8fec90c288.dir
       size: 6660094
       nfiles: 61
   export_onnx:
@@ -73,7 +77,7 @@ stages:
     deps:
     - path: artifacts/models/fasterrcnn.pth
       hash: md5
-      md5: 94536071d4ae7b2cda095a09b949a46b
+      md5: 4bc036c06f4930285828a9e7654745e4
       size: 165728568
     - path: src/export_onnx.py
       hash: md5
@@ -81,10 +85,10 @@ stages:
       size: 4765
     - path: src/model_architecture.py
       hash: md5
-      md5: 0e22bd2eff51d51781cfb11285c9f9cd
-      size: 2601
+      md5: b503b03ffae49de70e6c7a95e0d06606
+      size: 1035
     outs:
     - path: artifacts/models/fasterrcnn.onnx
       hash: md5
-      md5: 2db0d1cc07abb8aa4d68d54b1b1156ca
+      md5: 7ca2853933da6286ccafe5723ecaf181
       size: 82998194

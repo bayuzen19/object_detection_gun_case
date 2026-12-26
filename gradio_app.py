@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import gradio as gr
 
-from src.inference import GunDetector, annotate_video, draw_detections
+from src.inference import DEFAULT_THRESHOLD, GunDetector, annotate_video, draw_detections
 
 VIDEO_DIR = Path(__file__).resolve().parent / "test_video"
 
@@ -57,7 +57,7 @@ def build_demo():
 
     with gr.Blocks(title="Deteksi Senjata") as demo:
         gr.Markdown("# Deteksi Senjata\nFaster R-CNN hasil training sendiri.")
-        threshold = gr.Slider(0.05, 0.95, value=0.5, step=0.05, label="Skor minimum",
+        threshold = gr.Slider(0.05, 0.95, value=DEFAULT_THRESHOLD, step=0.05, label="Skor minimum",
                               info="Naikkan untuk mengurangi deteksi yang salah.")
 
         with gr.Tab("Gambar"):

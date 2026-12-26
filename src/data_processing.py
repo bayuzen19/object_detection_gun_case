@@ -1,4 +1,5 @@
 import os
+import albumentations as A
 import cv2
 import torch
 import numpy as np
@@ -105,6 +106,42 @@ class NegativeImages(Dataset):
 
     def __len__(self):
         return len(self.paths)
+
+class Augmented(Dataset):
+    """Shows every image a little different each time, the boxes move along"""
+
+    def __init__(self, dataset:Dataset, seed:int):
+        self.dataset   = dataset
+        self.transform = A.Compose(
+            [
+                A.HorizontalFlip(p=0.5),
+                A.Affine(scale=(0.7, 1.1), p=0.4),
+                A.RandomBrightnessContrast(p=0.3),
+            ],
+            #a box that is mostly outside the image is dropped
+            bbox_params=A.BboxParams(format="pascal_voc", label_fields=["labels"], min_visibility=0.4),
+            seed=seed,
+        )
+
+    def __getitem__(self, idx):
+        image, target = self.dataset[idx]
+        result = self.transform(image=image.permute(1,2,0).cpu().numpy(),
+                                bboxes=target["boxes"].cpu().numpy(),
+                                labels=target["labels"].cpu().numpy())
+
+        boxes = torch.as_tensor(np.array(result["bboxes"]), dtype=torch.float32).reshape(-1, 4)
+        size  = boxes[:, 2:] - boxes[:, :2]
+        new_target = {
+                        **target,
+                        "boxes": boxes,
+                        "area": size[:, 0] * size[:, 1],
+                        "labels": torch.ones(len(boxes), dtype=torch.int64),
+                     }
+        image = torch.from_numpy(np.ascontiguousarray(result["image"])).permute(2,0,1).to(image.device)
+        return image, {key: value.to(image.device) for key, value in new_target.items()}
+
+    def __len__(self):
+        return len(self.dataset)
 
 #this use for testing purpose
 # if __name__ == "__main__":

@@ -20,6 +20,7 @@ stages:
     cmd: python src/model_training.py
     deps:
       - src/model_training.py
+      - config/training_config.py
       - src/data_processing.py
       - src/model_architecture.py
       - artifacts/raw/

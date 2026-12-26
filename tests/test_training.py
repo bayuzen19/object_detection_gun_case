@@ -4,12 +4,14 @@ import shutil
 import tempfile
 import unittest
 import weakref
+from dataclasses import replace
 
 import cv2
 import numpy as np
 import torch
 
-from src.data_processing import GunData
+from config.training_config import TrainingConfig
+from src.data_processing import Augmented, GunData, NegativeImages
 from src.model_training import ModelTraining
 
 BOX = [10, 10, 50, 50]
@@ -60,8 +62,9 @@ class TempDirTestCase(unittest.TestCase):
         self.addCleanup(os.chdir, previous)
 
     def make_training(self, **kwargs):
+        settings = {key: kwargs.pop(key) for key in list(kwargs) if key in TrainingConfig.__dataclass_fields__}
         options = dict(model_class=fake_model_class(good_until=10**6), num_classes=2,
-                       learning_rate=0.1, epochs=1, dataset_path="raw", device="cpu")
+                       config=replace(TrainingConfig(epochs=1, augment=False), **settings), dataset_path="raw", device="cpu")
         options.update(kwargs)
         training = ModelTraining(**options)
         self.addCleanup(training.writer.close)
@@ -135,6 +138,52 @@ class NegativeImagesTest(TempDirTestCase):
         self.assertEqual(len(train.dataset), 8)
 
 
+class AugmentedTest(TempDirTestCase):
+    def bright_box_dataset(self):
+        """Gambar gelap dengan persegi terang tepat di dalam box"""
+        write_sample("raw", "1", [[30, 20, 60, 50]], 0)
+        path = "raw/Images/1.png"
+        image = np.zeros((80, 100, 3), np.uint8)
+        image[20:50, 30:60] = 255
+        os.remove("raw/Images/1.jpeg")
+        cv2.imwrite(path, image)
+        return GunData("raw")
+
+    def test_box_follows_the_object(self):
+        data = Augmented(self.bright_box_dataset(), seed=0)
+        seen = set()
+        for _ in range(40):
+            image, target = data[0]
+            rows, columns = torch.where(image[0] > image[0].max() / 2)
+            object_box = [columns.min(), rows.min(), columns.max() + 1, rows.max() + 1]
+            for found, expected in zip(target["boxes"][0].tolist(), object_box):
+                self.assertAlmostEqual(found, expected.item(), delta=2)
+            seen.add(tuple(target["boxes"][0].int().tolist()))
+        self.assertGreater(len(seen), 5)
+
+    def test_target_keeps_its_form(self):
+        image, target = Augmented(self.bright_box_dataset(), seed=0)[0]
+        self.assertEqual((image.dtype, tuple(image.shape)), (torch.float32, (3, 80, 100)))
+        self.assertEqual((target["boxes"].dtype, target["labels"].dtype), (torch.float32, torch.int64))
+        x1, y1, x2, y2 = target["boxes"][0].tolist()
+        self.assertAlmostEqual(target["area"].item(), (x2 - x1) * (y2 - y1), places=2)
+
+    def test_image_without_gun_stays_empty(self):
+        os.makedirs("negatives")
+        cv2.imwrite("negatives/0.jpg", np.full((80, 100, 3), 90, np.uint8))
+        _, target = Augmented(NegativeImages("negatives"), seed=0)[0]
+        self.assertEqual(tuple(target["boxes"].shape), (0, 4))
+        self.assertEqual(tuple(target["labels"].shape), (0,))
+
+    def test_only_the_train_data_is_changed(self):
+        for i in range(10):
+            write_sample("raw", str(i), [BOX], i * 20)
+        train, val = self.make_training(augment=True).split_dataset()
+        self.assertIsInstance(train.dataset, Augmented)
+        self.assertEqual(len(train.dataset), 8)
+        self.assertTrue(all(target["boxes"].tolist() == [BOX] for _, target in val.dataset))
+
+
 class TrainTest(TempDirTestCase):
     def setUp(self):
         super().setUp()
@@ -156,9 +205,41 @@ class TrainTest(TempDirTestCase):
         self.assertAlmostEqual(metrics["map"], 1.0, places=4)
 
 
+class OptimizerTest(TempDirTestCase):
+    def test_optimizer_follows_the_config(self):
+        optimizer = self.make_training(learning_rate=0.02, momentum=0.8, weight_decay=0.001).optimizer
+        self.assertIsInstance(optimizer, torch.optim.SGD)
+        group = optimizer.param_groups[0]
+        self.assertEqual((group["lr"], group["momentum"], group["weight_decay"]), (0.02, 0.8, 0.001))
+
+    def test_learning_rate_warms_up_then_drops(self):
+        training = self.make_training(learning_rate=1.0, epochs=4, lr_drop=0.5, lr_gamma=0.1)
+        scheduler = training.create_scheduler(steps_per_epoch=2)
+        rates = []
+        for _ in range(8):
+            rates.append(round(training.optimizer.param_groups[0]["lr"], 4))
+            training.optimizer.step()
+            scheduler.step()
+        # epoch 1 naik bertahap, epoch 2 penuh, epoch 3 dan 4 sepersepuluhnya
+        self.assertEqual(rates, [0.5, 1, 1, 1, 0.1, 0.1, 0.1, 0.1])
+
+    def test_training_uses_the_schedule(self):
+        for i in range(10):
+            write_sample("raw", str(i), [BOX], i * 20)
+        training = self.make_training(learning_rate=1e-3, epochs=2, lr_drop=0.5, lr_gamma=0.1)
+        training.train()
+        self.assertAlmostEqual(training.optimizer.param_groups[0]["lr"], 1e-4)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_config_cannot_be_changed_by_accident(self):
+        with self.assertRaises(AttributeError):
+            TrainingConfig().epochs = 3
+
+
 class ReleaseTest(TempDirTestCase):
     def test_release_drops_model_and_optimizer(self):
-        training = ModelTraining(fake_model_class(1), 2, 1e-4, 1, "data", "cpu")
+        training = self.make_training()
         model, optimizer = weakref.ref(training.model), weakref.ref(training.optimizer)
         training.release()
         self.assertIsNone(model())

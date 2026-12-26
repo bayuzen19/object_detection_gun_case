@@ -39,16 +39,18 @@ Measured on 67 validation images that were not used for training:
 
 | Metric | Value |
 | --- | --- |
-| mAP@0.50:0.95 | 0.321 |
-| mAP@0.50 | 0.748 |
-| mAP@0.75 | 0.172 |
+| mAP@0.50:0.95 | 0.419 |
+| mAP@0.50 | 0.905 |
+| mAP@0.75 | 0.350 |
 
-False positives were measured on 123 gun-free video frames held out from training, at a score threshold of 0.5:
+False positives were measured on 123 gun-free video frames held out from training, at a score threshold of 0.6. Both models use the same training settings:
 
 | Training data | Frames with a false positive |
 | --- | --- |
-| Gun images only | 33 (26.8%) |
-| With 61 gun-free frames added | 7 (5.7%) |
+| Gun images only | 17 (13.8%) |
+| With 61 gun-free frames added | 6 (4.9%) |
+
+On 34 frames of a second video with 43 visible guns, the model finds 35 guns and draws 14 extra boxes, all of them on a gun that was already found. This video was also used to compare training settings, so expect slightly lower results on new material.
 
 Inference time for one 1280x720 video frame, median of 80 frames on the GPU and 8 on the CPU:
 
@@ -57,7 +59,7 @@ Inference time for one 1280x720 video frame, median of 80 frames on the GPU and 
 | PyTorch, 32 bit | 47 ms | 943 ms |
 | ONNX Runtime, 16 bit | 28 ms | 991 ms |
 
-The ONNX model scores the same mAP as the PyTorch weights to within 0.001. On 460 video frames, both found the same number of guns in every frame.
+The ONNX model scores the same mAP as the PyTorch weights to within 0.002.
 
 ## Requirements
 
@@ -86,7 +88,7 @@ The model weights exceed GitHub's file size limit and are not included. Run the 
 dvc repro
 ```
 
-This runs every stage in `dvc.yaml` and skips the ones that have not changed. Training for 12 epochs takes about 10 minutes on the test machine.
+This runs every stage in `dvc.yaml` and skips the ones that have not changed. Training for 10 epochs takes about 7 minutes on the test machine.
 
 | Output | Content |
 | --- | --- |
@@ -104,7 +106,7 @@ tensorboard --logdir tensorboard_logs
 
 ### Negative examples from video
 
-The `negative_frames` stage extracts gun-free frames from a video to reduce false positives. Put an `.mp4` file in `test_video/` and set the gun-free time ranges, in seconds, in `config/negative_frames_config.py`. If the folder has no video, training runs without negative examples.
+The `negative_frames` stage extracts gun-free frames from a video to reduce false positives. Put the video in `test_video/`, then add its file name and gun-free time ranges, in seconds, to `config/negative_frames_config.py`. Videos that are not listed are ignored, and training runs without negative examples if none of the listed files exist.
 
 ### Configuration
 
@@ -112,7 +114,7 @@ The `negative_frames` stage extracts gun-free frames from a video to reduce fals
 | --- | --- |
 | Kaggle dataset and target folder | `config/data_ingestion_config.py` |
 | Time ranges and interval of negative frames | `config/negative_frames_config.py` |
-| Learning rate, epochs, seed | `src/model_training.py` |
+| Learning rate, epochs, augmentation, seed | `config/training_config.py` |
 
 `onnxruntime-gpu` is kept below version 1.27 because newer releases need CUDA 13, while the PyTorch build in `requirements.txt` uses CUDA 12.8.
 
@@ -128,13 +130,14 @@ Interactive documentation is available at http://127.0.0.1:8000/docs.
 
 | Endpoint | Response |
 | --- | --- |
+| `GET /health` | `200` when the model is loaded, `503` otherwise |
 | `POST /predict` | JSON with boxes and scores |
 | `POST /predict/image` | PNG with the detections drawn on it |
 
-Both endpoints accept a multipart `file` of up to 20 MB and a `threshold` query parameter between 0 and 1. The default threshold is 0.5.
+Both `POST` endpoints accept a multipart `file` of up to 20 MB and a `threshold` query parameter between 0 and 1. The default threshold is 0.6.
 
 ```powershell
-curl.exe -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?threshold=0.5"
+curl.exe -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?threshold=0.6"
 ```
 
 ```json
@@ -154,6 +157,19 @@ curl.exe -F "file=@photo.jpg" "http://127.0.0.1:8000/predict?threshold=0.5"
 | 413 | The upload is larger than 20 MB |
 | 422 | A parameter is invalid |
 
+Every prediction prints one JSON line with the time, image size, duration, number of detections, and highest score. The image itself is not stored.
+
+### Docker
+
+The image runs the API on the CPU and does not contain PyTorch. `artifacts/models/fasterrcnn.onnx` must exist before the build.
+
+```powershell
+docker build -t gun-api .
+docker run -d --name gun-api --cpus 8 --memory 2g -p 127.0.0.1:8000:8000 gun-api
+```
+
+The API has no authentication, so the command above only opens it on the local machine. With 8 CPU cores one small image takes about 1.5 seconds.
+
 ## Gradio interface
 
 ```powershell
@@ -165,7 +181,7 @@ Open http://127.0.0.1:7860. The Video tab has settings for the start time, the d
 ## Project structure
 
 ```
-├── config/                     dataset and negative frame settings
+├── config/                     dataset, training and negative frame settings
 ├── src/
 │   ├── data_ingestion.py       dataset download
 │   ├── negative_frames.py      gun-free frame extraction
@@ -178,6 +194,7 @@ Open http://127.0.0.1:7860. The Video tab has settings for the start time, the d
 ├── experiments/                experiment notebook
 ├── main.py                     FastAPI application
 ├── gradio_app.py               Gradio application
+├── Dockerfile                  CPU image of the API
 └── dvc.yaml                    pipeline definition
 ```
 
@@ -189,7 +206,8 @@ python -m unittest discover -s tests -t .
 
 ## Limitations
 
-- Metal objects such as radios and ammunition can still be detected as guns.
+- Metal objects and handheld devices such as radios and rangefinders can still be detected as guns.
+- A long gun can get a second box around one of its parts.
 - Guns that are small, blurred, or covered by a hand can be missed.
 - The model was trained on 266 gun images. Its results need human review and should not be the only basis for a security decision.
 

@@ -14,6 +14,9 @@ logger = get_logger(__name__)
 
 MODEL_PATH = Path(__file__).resolve().parent.parent / "artifacts" / "models" / "fasterrcnn.onnx"
 
+#chosen on the val images : fewer wrong boxes than 0.5, and just as many guns found
+DEFAULT_THRESHOLD = 0.6
+
 
 def resized_shape(height, width, min_size=800, max_size=1333):
     """Shape used by the model, same rule as torchvision"""
@@ -51,7 +54,7 @@ class GunDetector:
         logger.info(f"Loaded model {model_path} with {session.get_providers()[0]}")
         return cls(session)
 
-    def detect(self, image, threshold=0.5):
+    def detect(self, image, threshold=DEFAULT_THRESHOLD):
         size = np.array(resized_shape(*image.shape[:2]), np.int64)
         with self.lock:
             boxes, scores = self.session.run(["boxes", "scores"], {"image": image, "size": size})
@@ -85,7 +88,7 @@ def draw_detections(image, detections):
     return result
 
 
-def annotate_video(detector, source, output, threshold=0.5, start=0, duration=10, stride=3, on_progress=None):
+def annotate_video(detector, source, output, threshold=DEFAULT_THRESHOLD, start=0, duration=10, stride=3, on_progress=None):
     """Write a part of the video with its detections drawn on it (H.264, no audio).
 
     The model runs every `stride` frames, the frames in between reuse the last boxes.

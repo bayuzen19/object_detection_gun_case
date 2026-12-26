@@ -3,7 +3,7 @@ import kagglehub
 import shutil
 from src.logger import get_logger
 from src.custom_exception import CustomException
-from config.data_ingestion_config import *
+from config.data_ingestion_config import DATASET_NAME, TARGET_DIR
 import zipfile
 
 
@@ -34,24 +34,18 @@ class DataIngestion:
         try:
             if path.endswith(".zip"):
                 logger.info("Extracting zip file")
-                with zipfile.Zipfile(path,'r') as zip_ref:
-                    zip_ref.extractall(path)
+                folder = path.removesuffix(".zip")
+                with zipfile.ZipFile(path,'r') as zip_ref:
+                    zip_ref.extractall(folder)
+                path = folder
 
+            for name in ("Images", "Labels"):
+                source = os.path.join(path, name)
+                if not os.path.exists(source):
+                    raise FileNotFoundError(f"{name} folder not found in {path}")
 
-            images_folder = os.path.join(path,"Images")
-            lables_folder = os.path.join(path,"Labels")
-
-            if os.path.exists(images_folder):
-                shutil.copytree(images_folder, os.path.join(raw_dir, "Images"), dirs_exist_ok=True)
-                logger.info("Images moved successfully")
-            else:
-                logger.info("Images folder not exist")
-
-            if os.path.exists(lables_folder):
-                shutil.copytree(lables_folder, os.path.join(raw_dir, "Labels"), dirs_exist_ok=True)
-                logger.info("Lables moved successfully")
-            else:
-                logger.info("Lables folder not exist")
+                shutil.copytree(source, os.path.join(raw_dir, name), dirs_exist_ok=True)
+                logger.info(f"{name} copied successfully")
         except Exception as e:
             logger.error("Error while extracting")
             raise CustomException("Error while extracting...",e)
