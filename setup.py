@@ -19,7 +19,7 @@ def parse_requirements(path="requirements.txt"):
 setup(
     name="OBJECT DETECTION USING FASTER RCNN",
     version="0.1",
-    author="Sudhanshu",
+    author="Bayuzen Ahmad",
     packages=find_packages(),
     install_requires=parse_requirements(),
 )
